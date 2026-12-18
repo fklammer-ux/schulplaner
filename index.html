@@ -433,6 +433,8 @@ function renderStatus(){
 }
 function ago(s){ const m = Math.round((Date.now() - new Date(s)) / 6e4); if (m < 1) return 'gerade eben'; if (m < 60) return 'vor ' + m + ' Min.'; const h = Math.round(m/60); if (h < 24) return 'vor ' + h + ' Std.'; return new Date(s).toLocaleDateString('de-AT'); }
 
+// WebUntis-Tiefenlinks funktionieren im Browser ohne Anmeldung nicht: Startseite der Schule öffnen (leitet zur Anmeldung bzw. zu Heute)
+function webLink(l){ const m = String(l).match(/^https:\/\/(([\w-]+)\.webuntis\.com)\/timetable\//); return m ? `https://${m[1]}/WebUntis/?school=${m[2]}` : l; }
 function kurzDatum(iso){ const d = dOf(iso); return WT[d.getDay()].slice(0,2) + ' ' + d.getDate() + '.' + (d.getMonth()+1) + '.'; }
 function card(e){
   const isNew = !S.firstRun && !S.seen.has(e.id);
@@ -447,7 +449,8 @@ function card(e){
         ${e.raum ? `<span class="tag">${ic('room')}${esc(e.raum)}</span>` : ''}
         ${e.lehrkraft ? `<span class="tag">${ic('person')}${esc(e.lehrkraft)}</span>` : ''}
         ${e.bis ? `<span class="tag">${ic('termin')}bis ${esc(longDate(e.bis))}</span>` : ''}
-        ${e.link ? `<a class="go" href="${esc(e.link)}" target="_blank" rel="noopener">${ic('ext')}${src}</a>` : ''}
+        ${e.quelle === 'WebUntis' && S.data && S.data.plan && Object.keys(S.data.plan).length ? `<button class="go" data-plan="${esc(e.iso)}">${ic('termin')}Im Stundenplan</button>` : ''}
+        ${e.link ? `<a class="go" href="${esc(webLink(e.link))}" target="_blank" rel="noopener">${ic('ext')}${src}</a>` : ''}
         ${e.quelle === 'App' ? `<button class="del" data-del="${esc(e.id)}">Löschen</button>` : ''}
       </div>
     </div>
@@ -609,6 +612,7 @@ document.addEventListener('click', ev => {
   if (d.filter) { S.filter = S.filter === d.filter && d.filter !== 'alle' ? 'alle' : d.filter; if (S.view === 'archiv' && d.filter === 'offen') S.view = 'agenda'; render(); return; }
   if (d.view) { S.view = d.view; LS('view', d.view); render(); window.scrollTo({ top: 0 }); return; }
   if (d.week) { S.week += Number(d.week); render(); return; }
+  if (d.plan) { S.view = 'plan'; LS('view', 'plan'); S.week = Math.floor(diffDays(monday(today()), monday(d.plan)) / 7); render(); window.scrollTo({ top: 0 }); return; }
   if (d.kat) { draftKat = d.kat; sheet.querySelectorAll('[data-kat]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kat === draftKat)); return; }
   if (d.name) { S.name = d.name; LS('name', d.name); sheet.classList.remove('on'); if (S.cfg || S.demo) { if (!S.data) load(); render(); } else renderWelcome(); return; }
   switch (d.act) {
@@ -631,7 +635,7 @@ document.addEventListener('click', ev => {
   }
 });
 scrim.addEventListener('click', closeSheet);
-document.addEventListener('input', ev => { if (ev.target.id === 'q') { S.q = ev.target.value; clearTimeout(S.qt); S.qt = setTimeout(() => { const c = document.getElementById('content'); const all = items(); c.innerHTML = S.view === 'woche' ? weekView(all) : S.view === 'archiv' ? archiveView(all) : agendaView(all); }, 120); } });
+document.addEventListener('input', ev => { if (ev.target.id === 'q') { S.q = ev.target.value; clearTimeout(S.qt); S.qt = setTimeout(() => { const c = document.getElementById('content'); const all = items(); c.innerHTML = S.view === 'plan' ? planView() : S.view === 'woche' ? weekView(all) : S.view === 'archiv' ? archiveView(all) : agendaView(all); }, 120); } });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeSheet(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.cfg && !S.demo && S.data && Date.now() - (S.lastLoad||0) > 120000) { S.lastLoad = Date.now(); load(); } });
 
