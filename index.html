@@ -140,6 +140,19 @@ h1{font-size:30px;line-height:1.1;margin:4px 0 0;letter-spacing:-.025em;font-wei
 .week{display:grid;grid-template-columns:repeat(5,minmax(180px,1fr));gap:10px;margin-top:14px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x mandatory}
 .week.we{grid-template-columns:repeat(7,minmax(170px,1fr))}
 @media (min-width:960px){.week{grid-template-columns:repeat(5,minmax(120px,1fr))}.week.we{grid-template-columns:repeat(7,minmax(100px,1fr))}.mini{font-size:12.5px}}
+.item .dt{font-weight:650;color:var(--ink)}
+.les{--c:var(--c-info);display:flex;gap:9px;background:var(--card);border-radius:12px;padding:8px 10px;margin-bottom:6px;box-shadow:var(--shadow);font-size:13px;border-left:3px solid transparent}
+.les.mark{border-left-color:var(--c);background:color-mix(in srgb,var(--c) 9%,var(--card))}
+.les .t{font-variant-numeric:tabular-nums;font-weight:600;font-size:12px;color:var(--ink2);display:flex;flex-direction:column;min-width:38px}
+.les .t span{font-weight:400;color:var(--ink3)}
+.les .c{min-width:0;flex:1}.les .f{font-weight:600;line-height:1.25;hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere}
+@media (min-width:960px){.plan .les{flex-direction:column;gap:2px}.plan .les .t{flex-direction:row;gap:5px}.plan .les .t span::before{content:'– '}}
+.les .d{color:var(--ink2);font-size:12px}.les .d s{color:var(--ink3)}
+.les .st{font-size:11.5px;font-weight:650;color:var(--c);margin-top:2px}
+.les .i{font-size:11.5px;color:var(--ink2);margin-top:2px}
+.les.cancel .f,.les.cancel .t{text-decoration:line-through;opacity:.55}
+.ptag{background:color-mix(in srgb,var(--c-frei) 16%,var(--card));color:var(--ink);border-radius:10px;padding:7px 10px;font-size:12.5px;font-weight:600;margin-bottom:6px}
+.tabs button{padding:9px 3px;font-size:13.5px}
 .col{background:var(--bg2);border-radius:var(--r);padding:10px;min-height:180px;scroll-snap-align:start}
 .col.today{outline:2px solid var(--accent);outline-offset:-2px}
 .col h4{margin:2px 4px 10px;font-size:13px;display:flex;justify-content:space-between;color:var(--ink2)}
@@ -347,6 +360,7 @@ function markSeen(){ items().forEach(e => S.seen.add(e.id)); LS('seen', [...S.se
 /* ───────────── Rendern ───────────── */
 const root = document.getElementById('root');
 function render(){
+  if (S.view === 'plan') requestAnimationFrame(() => { const w = document.querySelector('.week.plan'), c = w && w.querySelector('.col.today'); if (w && c && w.scrollWidth > w.clientWidth) w.scrollLeft = c.offsetLeft - w.offsetLeft; });
   if (!S.name || (!S.cfg && !S.demo)) return renderWelcome();
   const all = items();
   const t = today();
@@ -396,10 +410,10 @@ function render(){
     <main>
       <div class="mainhead">
         <div class="tabs" role="tablist">
-          ${[['agenda','Anstehend'],['woche','Woche'],['archiv','Vergangen']].map(([k,l]) => `<button role="tab" aria-selected="${S.view===k}" data-view="${k}">${l}</button>`).join('')}
+          ${[['agenda','Anstehend'],['woche','Woche'],['plan','Stundenplan'],['archiv','Vergangen']].map(([k,l]) => `<button role="tab" aria-selected="${S.view===k}" data-view="${k}">${l}</button>`).join('')}
         </div>
       </div>
-      <div id="content">${S.view === 'woche' ? weekView(all) : S.view === 'archiv' ? archiveView(all) : agendaView(all)}</div>
+      <div id="content">${S.view === 'woche' ? weekView(all) : S.view === 'plan' ? planView() : S.view === 'archiv' ? archiveView(all) : agendaView(all)}</div>
     </main>
   </div>
   <button class="fab" data-act="add" aria-label="Eintrag hinzufügen">${ic('plus')}</button>`;
@@ -419,13 +433,14 @@ function renderStatus(){
 }
 function ago(s){ const m = Math.round((Date.now() - new Date(s)) / 6e4); if (m < 1) return 'gerade eben'; if (m < 60) return 'vor ' + m + ' Min.'; const h = Math.round(m/60); if (h < 24) return 'vor ' + h + ' Std.'; return new Date(s).toLocaleDateString('de-AT'); }
 
+function kurzDatum(iso){ const d = dOf(iso); return WT[d.getDay()].slice(0,2) + ' ' + d.getDate() + '.' + (d.getMonth()+1) + '.'; }
 function card(e){
   const isNew = !S.firstRun && !S.seen.has(e.id);
   const cls = ['item', S.open.has(e.id)?'open':'', e.done?'done':'', e.cancel?'cancel':''].join(' ');
   const src = e.quelle === 'Mail' ? 'Mail öffnen' : e.quelle === 'WebUntis' ? 'In WebUntis' : 'Öffnen';
   return `<article class="${cls}" style="--c:var(--c-${e.kat})" data-id="${esc(e.id)}">
     <div class="body" data-toggle="${esc(e.id)}">
-      <div class="meta"><span class="pill">${ic(e.kat)}${KAT[e.kat].n}</span>${e.zeit ? `<span>${esc(e.zeit.replace(' bis ', '–'))}</span>` : ''}${e.label && e.label!=='Mail' && !e.label.startsWith('Nachricht') ? `<span>· ${esc(e.label)}</span>` : ''}${e.quelle==='Mail'?`<span>${ic('mail','i')}</span>`:''}${isNew?'<span class="new">NEU</span>':''}</div>
+      <div class="meta"><span class="pill">${ic(e.kat)}${KAT[e.kat].n}</span>${e.mitDatum ? `<span class="dt">${esc(kurzDatum(e.iso))}</span>` : ''}${e.zeit ? `<span>${esc(e.zeit.replace(' bis ', '–'))}</span>` : ''}${e.label && e.label!=='Mail' && !e.label.startsWith('Nachricht') ? `<span>· ${esc(e.label)}</span>` : ''}${e.quelle==='Mail'?`<span>${ic('mail','i')}</span>`:''}${isNew?'<span class="new">NEU</span>':''}</div>
       <div class="ttl">${esc(e.titel)}</div>
       ${e.text ? `<div class="txt">${esc(e.text)}</div>` : ''}
       <div class="more">
@@ -461,7 +476,7 @@ function agendaView(all){
   const overdue = all.filter(e => !e.recurring && matches(e) && e.checkable && !e.done && e.iso < t && !(e.bis && e.bis >= t) && e.iso >= addDays(t,-30));
   const rec = all.filter(e => e.recurring && matches(e));
   let html = '';
-  if (overdue.length) html += `<section class="day"><div class="dayhead"><h3>Noch offen</h3><span>aus den letzten Wochen</span></div><div class="list">${overdue.map(card).join('')}</div></section>`;
+  if (overdue.length) html += `<section class="day"><div class="dayhead"><h3>Noch offen</h3><span>aus den letzten Wochen</span></div><div class="list">${overdue.map(e => card({ ...e, mitDatum: true })).join('')}</div></section>`;
   html += group(list).map(([iso, l]) => dayBlock(iso, l)).join('');
   if (rec.length) html += `<section class="day recurring"><div class="dayhead"><h3>Regelmäßig</h3></div><div class="list">${rec.map(card).join('')}</div></section>`;
   return html || emptyBox(S.q || S.filter !== 'alle' ? 'Nichts gefunden' : 'Alles erledigt', S.q || S.filter !== 'alle' ? 'Filter oder Suche ändern.' : 'Keine anstehenden Einträge.', S.q ? 'search' : 'party');
@@ -484,6 +499,29 @@ function weekView(all){
     <div class="week ${we?'we':''}">${shown.map(d => `<div class="col ${d===today()?'today':''}"><h4><b>${WT[dOf(d).getDay()].slice(0,2)}</b>${dOf(d).getDate()}.${dOf(d).getMonth()+1}.</h4>
       ${byDay(d).map(e => `<div class="mini ${e.done?'done':''} ${e.cancel?'cancel':''}" style="--c:var(--c-${e.kat})" data-goto="${esc(e.id)}"><div class="f">${esc(e.fach || KAT[e.kat].n)}<span>${esc((e.zeit||'').split(' ')[0])}</span></div><div class="a">${esc(e.fach ? (e.text || e.titel) : e.titel)}</div></div>`).join('') || `<div class="small" style="text-align:center;margin-top:30px">–</div>`}
     </div>`).join('')}</div>`;
+}
+const PLAN_ST = { entfall:['entfall','entfällt'], vertretung:['aenderung','Vertretung'], raum:['aenderung','Raumänderung'], aenderung:['aenderung','Änderung'], pruefung:['pruefung','Prüfung'], zusatz:['termin','Zusatz'] };
+function planView(){
+  const start = addDays(monday(today()), 7 * S.week);
+  const days = [...Array(5)].map((_, i) => addDays(start, i));
+  const kw = isoWeek(dOf(start));
+  const woche = (S.data && S.data.plan && S.data.plan[start]) || null;
+  const nav = `<div class="weeknav"><button class="iconbtn" data-week="-1" aria-label="Vorige Woche">${ic('left')}</button>
+    <div style="text-align:center"><b>${S.week === 0 ? 'Diese Woche' : S.week === 1 ? 'Nächste Woche' : S.week === -1 ? 'Letzte Woche' : 'KW ' + kw}</b><div class="small" style="margin:0">${dOf(start).getDate()}. ${MON[dOf(start).getMonth()]} – ${dOf(days[4]).getDate()}. ${MON[dOf(days[4]).getMonth()]} · KW ${kw}</div></div>
+    <button class="iconbtn" data-week="1" aria-label="Nächste Woche">${ic('right')}</button></div>`;
+  if (!woche) return nav + emptyBox('Kein Stundenplan für diese Woche', S.week < 0 ? 'Vergangene Wochen gibt WebUntis nicht heraus.' : 'Er kommt mit dem nächsten Abruf aus WebUntis.', 'termin');
+  const statt = (a, b) => a + (b ? ` <s>${esc(b)}</s>` : '');
+  return nav + `<div class="week plan">${days.map(d => {
+    const tag = woche.filter(x => x.d === d && x.s === 'tag');
+    const std = woche.filter(x => x.d === d && x.s !== 'tag').sort((a,b) => a.v.localeCompare(b.v));
+    return `<div class="col ${d===today()?'today':''}"><h4><b>${WT[dOf(d).getDay()].slice(0,2)}</b>${dOf(d).getDate()}.${dOf(d).getMonth()+1}.</h4>
+      ${tag.map(x => `<div class="ptag">${esc(x.f)}</div>`).join('')}
+      ${std.map(x => { const st = PLAN_ST[x.s]; return `<div class="les ${x.s==='entfall'?'cancel':''} ${st?'mark':''}" style="--c:var(--c-${st?st[0]:'info'})">
+        <div class="t">${esc(x.v)}<span>${esc(x.b)}</span></div>
+        <div class="c"><div class="f">${esc(x.f || x.k || '–')}</div>
+        <div class="d">${[x.r ? statt(esc(x.r), x.ra) : '', x.l ? statt(esc(x.l), x.la) : ''].filter(Boolean).join(' · ')}</div>
+        ${st ? `<div class="st">${st[1]}</div>` : ''}${x.i ? `<div class="i">${esc(x.i)}</div>` : ''}</div></div>`; }).join('') || (tag.length ? '' : `<div class="small" style="text-align:center;margin-top:30px">frei</div>`)}
+    </div>`; }).join('')}</div>`;
 }
 function isoWeek(d){ const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(),0,1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); }
 
@@ -601,7 +639,19 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 function demoData(){
   const t = today(), d = n => addDays(t, n), D = n => { const x = dOf(d(n)); return ['So','Mo','Di','Mi','Do','Fr','Sa'][x.getDay()] + ' ' + pad(x.getDate()) + '.' + pad(x.getMonth()+1) + '.'; };
   const E = (n, zeit, fach, art, raum, lk, erl, q, link) => ({ id:'d'+n+fach+art.length, iso:d(n), datum:D(n), zeit, fach, art, raum, lehrkraft:lk, erledigt:erl, quelle:q||'WebUntis', link: link || 'https://webuntis.com' });
-  return { ok:true, stand:new Date(Date.now()-4*6e4).toISOString(), eintraege:[
+  const PL = [['08:00','08:50'],['08:55','09:45'],['10:00','10:50'],['10:55','11:45'],['11:50','12:40'],['12:45','13:35']];
+  const ST = [['Deutsch','D','HUB'],['Mathematik','M','BER'],['Englisch','E','MAI'],['Biologie','BIO','STE'],['Geographie','GW','LEH'],['Physik','PH','WAG'],['Chemie','CH','FRA'],['Musik','ME','GRU'],['Bewegung und Sport','BSP','RIE']];
+  const plan = {};
+  [0, 7].forEach(o => { const mo = addDays(monday(t), o); plan[mo] = [];
+    for (let w = 0; w < 5; w++) { const tag = addDays(mo, w); const n = w === 4 ? 5 : 6;
+      for (let h = 0; h < n; h++) { const f = ST[(w * 3 + h * 2 + o) % ST.length];
+        const x = { d: tag, v: PL[h][0], b: PL[h][1], f: f[0], k: f[1], l: f[2], la: '', r: f[1] === 'BSP' ? 'TS1' : f[1] === 'CH' ? 'CHS' : '204', ra: '', s: '', i: '' };
+        if (tag === d(0) && h === 1) { x.f = 'Mathematik'; x.l = 'KOW'; x.la = 'BER'; x.s = 'vertretung'; }
+        if (tag === d(0) && h === 4) { x.f = 'Geographie'; x.s = 'entfall'; }
+        if (tag === d(6) && h === 3) { x.f = 'Mathematik'; x.s = 'pruefung'; x.i = 'SCHA M'; }
+        if (tag === d(3) && h === 2) { x.f = 'Physik'; x.r = 'PHS'; x.ra = '204'; x.s = 'raum'; }
+        plan[mo].push(x); } } });
+  return { ok:true, plan, stand:new Date(Date.now()-4*6e4).toISOString(), eintraege:[
     E(-3,'', 'Deutsch','Hausaufgabe: Aufsatz verbessern und abgeben','','HUB','☐'),
     E(0,'09:00 bis 09:50','Mathematik','Vertretung','204','KOW (statt BER)',''),
     E(0,'12:00 bis 12:50','Geographie','entfällt','204','LEH',''),
