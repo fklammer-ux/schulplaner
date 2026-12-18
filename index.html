@@ -256,7 +256,7 @@ function kategorie(art){
   if (/entfällt|entfall|storniert/.test(a)) return 'entfall';
   if (/schularbeit|test|prüfung|vokabel|wiederholung|scha\b|check/.test(a)) return 'pruefung';
   if (/€|euro|mitnehmen|mitbringen|restzahlung|zahlung|unterschrift/.test(a)) return 'mitbringen';
-  if (/hausaufgabe|hausübung|auftrag|abgabe|hochladen|studyly|übungen/.test(a)) return 'aufgabe';
+  if (/hausaufgabe|aufgabe|hausübung|auftrag|abgabe|hochladen|studyly|übungen/.test(a)) return 'aufgabe';
   if (/vertretung|raumänderung|verlegt|statt/.test(a)) return 'aenderung';
   if (/lehrausgang|workshop|veranstaltung|ausflug|exkursion/.test(a)) return 'termin';
   return 'info';
@@ -305,15 +305,16 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 function prep(e){
   const kat = kategorie(e.art);
   let art = String(e.art||'').trim(), quelle = e.quelle || '', titel = e.fach || '', text = art, label = '';
-  let m = art.match(/^(Hausaufgabe|Mail|Nachricht \(WebUntis\)|Auftrag \(E-Mail\)|Notiz für Schüler\*innen)\s*:\s*(.*)$/s);
+  let m = art.match(/^(Hausaufgabe|Mail|Teams(?: \([^)]*\))?|Nachricht \(WebUntis\)|Auftrag \(E-Mail\)|Notiz für Schüler\*innen)\s*:\s*(.*)$/s);
   if (m) {
     label = m[1]; text = m[2];
-    if (label === 'Mail' || label.startsWith('Nachricht')) {
+    if (label === 'Mail' || label.startsWith('Nachricht') || label.startsWith('Teams')) {
       const i = text.indexOf(' – ');
       const subj = i > 0 ? text.slice(0, i) : text;
       text = i > 0 ? text.slice(i+3) : '';
       titel = titel ? titel + ' · ' + subj : subj;
-      if (!quelle) quelle = label === 'Mail' ? 'Mail' : 'WebUntis';
+      if (!quelle) quelle = label === 'Mail' ? 'Mail' : label.startsWith('Teams') ? 'Teams' : 'WebUntis';
+      if (label.startsWith('Teams')) label = label.replace(/^Teams \((.*)\)$/, 'Teams · $1');
     }
   }
   if (!titel) titel = kat === 'frei' ? 'Schulfrei' : (art.split(/[:(–]/)[0].trim() || KAT[kat].n);
@@ -439,7 +440,7 @@ function kurzDatum(iso){ const d = dOf(iso); return WT[d.getDay()].slice(0,2) + 
 function card(e){
   const isNew = !S.firstRun && !S.seen.has(e.id);
   const cls = ['item', S.open.has(e.id)?'open':'', e.done?'done':'', e.cancel?'cancel':''].join(' ');
-  const src = e.quelle === 'Mail' ? 'Mail öffnen' : e.quelle === 'WebUntis' ? 'In WebUntis' : 'Öffnen';
+  const src = e.quelle === 'Mail' ? 'Mail öffnen' : e.quelle === 'WebUntis' ? 'In WebUntis' : e.quelle === 'Teams' ? 'In Teams öffnen' : 'Öffnen';
   return `<article class="${cls}" style="--c:var(--c-${e.kat})" data-id="${esc(e.id)}">
     <div class="body" data-toggle="${esc(e.id)}">
       <div class="meta"><span class="pill">${ic(e.kat)}${KAT[e.kat].n}</span>${e.mitDatum ? `<span class="dt">${esc(kurzDatum(e.iso))}</span>` : ''}${e.zeit ? `<span>${esc(e.zeit.replace(' bis ', '–'))}</span>` : ''}${e.label && e.label!=='Mail' && !e.label.startsWith('Nachricht') ? `<span>· ${esc(e.label)}</span>` : ''}${e.quelle==='Mail'?`<span>${ic('mail','i')}</span>`:''}${isNew?'<span class="new">NEU</span>':''}</div>
@@ -663,6 +664,7 @@ function demoData(){
     E(1,'','Biologie','Hausaufgabe: Arbeitsblatt Zelle fertig ausfüllen (aufgegeben am '+D(-2).slice(3)+')','','STE','☐'),
     E(2,'','Musik','Mail: Lehrausgang Konzerthaus – Bitte 12 € in einem Kuvert mitnehmen, Treffpunkt 8:15 beim Haupteingang.','','Frau Gruber','☐','Mail','https://outlook.office.com/mail/'),
     E(3,'10:00 bis 10:50','Physik','Raumänderung','PHS (statt 204)','WAG',''),
+    E(5,'','Deutsch','Teams (4X Deutsch / Allgemein): Aufgabe – Lies Kapitel 3 und beantworte die Fragen im Arbeitsblatt. · Anhang „Arbeitsblatt_Kapitel3.docx“','','Frau Huber','☐','Teams','https://teams.microsoft.com/'),
     E(4,'','','Mail: Elternabend – Einladung zum Elternabend um 18:30 im Festsaal.','','Klassenvorstand','', 'Mail','https://outlook.office.com/mail/'),
     E(6,'11:00 bis 11:50','Mathematik','Schularbeit (Stundeninfo: SCHA M) – Stoff: Gleichungen, Pythagoras','204','BER','☐'),
     E(8,'','Sport','Mitnehmen: Hallenschuhe und Trinkflasche','','eingetragen von Max','☐','App',''),
